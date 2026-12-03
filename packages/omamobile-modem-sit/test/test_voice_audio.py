@@ -522,7 +522,19 @@ class SpeakerphoneTests(AudioCleanupTests):
                 self.assertFalse(audio.speaker)
                 self.assertEqual(events, [('sink_mute', '1'), ('earpiece', 'on'), ('sink_mute', '0')])
 
-    def test_speakerphone_refused_in_c9_rolls_back_to_earpiece(self):
+    def test_speakerphone_accepts_verified_c9_everyday_levels(self):
+        audio, events, run = self.setup_earpiece_audio(
+            speaker_status='ok: stage c9, protection firmware with factory calibration\n',
+            speaker_levels={'Top Analog PCM Volume': '11', 'Bottom Analog PCM Volume': '14',
+                            'Top Digital PCM Volume': '817', 'Bottom Digital PCM Volume': '817'})
+        with patch.object(voice_audio.subprocess, 'run', run):
+            with audio:
+                events.clear()
+                audio.set_speaker(True)
+                self.assertTrue(audio.speaker)
+                self.assertEqual(events, [('sink_mute', '1'), ('earpiece', 'off'), ('sink_mute', '0')])
+
+    def test_speakerphone_refused_above_c9_everyday_ceilings_rolls_back_to_earpiece(self):
         audio, events, run = self.setup_earpiece_audio(
             speaker_status='ok: stage c9, protection firmware\n',
             speaker_levels={'Top Analog PCM Volume': '17', 'Bottom Analog PCM Volume': '17',
@@ -530,7 +542,7 @@ class SpeakerphoneTests(AudioCleanupTests):
         with patch.object(voice_audio.subprocess, 'run', run):
             with audio:
                 events.clear()
-                with self.assertRaisesRegex(RuntimeError, 'speakerphone refused'):
+                with self.assertRaisesRegex(RuntimeError, 'speakerphone refused: Top Analog PCM Volume is above 11'):
                     audio.set_speaker(True)
                 self.assertFalse(audio.speaker)
                 self.assertEqual(events, [

@@ -33,10 +33,14 @@ STAGES = ('media', 'c8')
 # stage's for both (AUDIO-PLAN.md section 4, AGENTS.md "Speakers").
 CEILINGS = (('Top Analog PCM Volume', 6), ('Bottom Analog PCM Volume', 10),
             ('Top Digital PCM Volume', 737), ('Bottom Digital PCM Volume', 737))
-# Speakerphone runs both amplifiers through their protection DSPs at stage
-# media or c8 (TELEPHONY-APPS-PLAN.md T4; never stock's unverified 800/17).
+# Speakerphone runs both amplifiers through their protection DSPs under
+# omamobile-speaker-protection (TELEPHONY-APPS-PLAN.md T4): stage media/c8 at
+# 737/10, or stage c9 at the verified everyday levels (Top 817/11, Bottom
+# 817/14; never stock's unverified 817/17).
 SPEAKER_CEILINGS = (('Top Analog PCM Volume', 10), ('Bottom Analog PCM Volume', 10),
                     ('Top Digital PCM Volume', 737), ('Bottom Digital PCM Volume', 737))
+C9_SPEAKER_CEILINGS = (('Top Analog PCM Volume', 11), ('Bottom Analog PCM Volume', 14),
+                       ('Top Digital PCM Volume', 817), ('Bottom Digital PCM Volume', 817))
 # In the protection service's earpiece mode (omamobile-speaker-protection
 # earpiece on, AOC-PLAN.md C9k: the top amplifier alone at 657/6 through
 # ASP, the bottom muted at Digital PCM Volume 0) the stage no longer
@@ -204,15 +208,21 @@ class VoiceAudio:
 
     def check_speaker_levels(self):
         """Refuse speakerphone unless both amplifiers are in speaker mode
-        under protection at stage media or c8 within SPEAKER_CEILINGS."""
+        under protection at stage media/c8 (within SPEAKER_CEILINGS) or
+        verified stage c9 (within C9_SPEAKER_CEILINGS)."""
         try:
             status = PROTECTION.read_text().strip()
         except OSError:
             status = ''
-        earpiece = ', mode earpiece:' in status
-        if earpiece or not any(status.startswith(f'ok: stage {stage},') for stage in STAGES):
-            raise RuntimeError('speakerphone refused: speaker protection is not running at stage media or c8')
-        for name, ceiling in SPEAKER_CEILINGS:
+        if ', mode earpiece:' in status:
+            raise RuntimeError('speakerphone refused: speaker protection is still in earpiece mode')
+        if any(status.startswith(f'ok: stage {stage},') for stage in STAGES):
+            ceilings = SPEAKER_CEILINGS
+        elif status.startswith('ok: stage c9,'):
+            ceilings = C9_SPEAKER_CEILINGS
+        else:
+            raise RuntimeError('speakerphone refused: speaker protection is not running at stage media, c8 or c9')
+        for name, ceiling in ceilings:
             match = re.search(r'^\s*: values=([0-9,]+)$', self.mixer('cget', name), re.M)
             if match is None:
                 raise RuntimeError('speakerphone refused: cannot read ' + name)
